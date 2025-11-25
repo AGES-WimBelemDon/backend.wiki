@@ -152,8 +152,56 @@ A autenticação é feita via **Firebase Authentication**, integrado ao backend 
 4. A API valida a integridade e origem do token usando as credenciais acima  
 5. O backend não precisa gerenciar senhas no PostgreSQL
 
-#### **Administração**
-- Variáveis como `PROD_ADMIN_EMAIL` e `PROD_ADMIN_FIREBASE_ID` indicam um processo de **seed** para criar o primeiro usuário administrador do sistema.
+## **2.4. Inicialização de Acesso Administrativo (Admin Seed)**
+
+Para garantir que o sistema possua um superusuário acessível logo após o primeiro deploy, utilizamos um **script de Seed de Produção**.  
+Esse processo automatiza a criação do primeiro administrador no banco PostgreSQL, sincronizando-o com uma conta previamente criada no **Firebase Authentication**.
+
+---
+
+### **Como funciona o processo (Fluxo de Bootstrap)**
+
+- **Script de seed:** `src/prisma/seed-prod.ts`  
+  - É executado automaticamente em cada deploy via o comando `yarn prisma:seed:prod` (definido no `package.json` e referenciado no `docker-compose`).
+- **Idempotência:** O script foi desenhado para ser idempotente — pode ser executado várias vezes sem duplicar registros ou provocar erros.
+- **Principais etapas executadas pelo script:**
+  1. **Verificação de variáveis:** Confere se as variáveis de ambiente `PROD_ADMIN_*` estão presentes.
+  2. **Busca de existência:** Consulta o banco para verificar se já existe um usuário com o e-mail informado.
+  3. **Criação condicional:**
+     - **Se o usuário NÃO existir:** cria um novo registro na tabela `User`, atribui `Role.admin` e vincula o registro ao `uidFirebase` informado.
+     - **Se o usuário JÁ existir:** registra no log `Admin user already exists` e encerra sem alterar os dados existentes.
+
+---
+
+### **Configuração obrigatória (pré-requisitos)**
+
+Antes do seed criar o administrador, é necessário executar um passo manual no console do Firebase e garantir que as variáveis de ambiente estejam configuradas como **Secrets** no pipeline de CI/CD.
+
+**Passo a passo (manual):**
+1. Acesse o **Console do Firebase** do projeto.  
+2. Na aba **Authentication**, crie manualmente um usuário com **e-mail e senha** (será o super-administrador).  
+3. Copie o **UID** do usuário gerado pelo Firebase (usado para vincular o Auth ao banco).
+
+---
+
+### **Variáveis de ambiente necessárias (GitHub Secrets / .env.production)**
+
+| Variável                 | Descrição                                                  | Exemplo                         |
+|--------------------------|-------------------------------------------------------------|---------------------------------|
+| `PROD_ADMIN_EMAIL`       | E-mail utilizado no cadastro criado no Firebase.            | `admin@wimbelemdon.com.br`      |
+| `PROD_ADMIN_FULLNAME`    | Nome completo que será exibido no sistema para o admin.     | `Administrador Master`          |
+| `PROD_ADMIN_FIREBASE_ID` | UID do usuário criado no Firebase (copiado do console).     | `7A2jks...9Lka`                  |
+
+---
+
+### **Observações e boas práticas**
+
+- **Segurança:** Armazene `PROD_ADMIN_*` como **Secrets** no GitHub e nunca no repositório em texto simples.  
+- **Consistência:** Como o script é idempotente, ele pode ser mantido na pipeline e executado em cada deploy sem risco de duplicação.
+
+### Criação dos demais usuários
+Uma vez criado um usuário administrador, os demais usuários poderão ser criados.
+
 
 ---
 # **3. Configuração de Variáveis de Ambiente**
@@ -212,25 +260,45 @@ Usadas para criar automaticamente o **primeiro usuário administrador** do siste
 
 ---
 
-## **3.5. Credenciais da AWS (GitHub Secrets)**
+## **3.5. Credenciais da AWS e Infraestrutura (GitHub Secrets)**
 
-Estas variáveis são usadas **exclusivamente pelo GitHub Actions** para acessar recursos da AWS:
+Estas variáveis são fundamentais para que o **GitHub Actions** consiga:
 
-- `AWS_ACCESS_KEY_ID`  
-- `AWS_SECRET_ACCESS_KEY`  
-- `AWS_ACCOUNT_ID`  
-- `EC2_HOST_IP` (IP público da instância EC2)  
-- `EC2_SSH_PRIVATE_KEY` (Chave `.pem` para acesso SSH)
+- Autenticar-se na AWS  
+- Construir a imagem Docker  
+- Enviá-la para o registro **ECR**  
+- Conectar-se ao servidor **EC2** via SSH  
+- Executar o processo completo de deploy
 
 ---
 
+### **Variáveis e Descrição Técnica**
 
-## 6. API & Rotas
-- **Documentação:** Acessar `/api-docs` ou `/docs` (Swagger).
-- **Autenticação:** Header `Authorization: Bearer <token>`.
+| Variável                  | Descrição Técnica e Uso no Script                                                                 |
+|---------------------------|----------------------------------------------------------------------------------------------------|
+| **AWS_ACCESS_KEY_ID**     | ID da Access Key do usuário IAM.<br>Usado na etapa **Configure AWS credentials** para autenticar o ambiente do GitHub Actions na AWS. |
+| **AWS_SECRET_ACCESS_KEY** | Chave Secreta correspondente ao ID acima.<br>Permite ao GitHub Actions fazer *push* da imagem para o ECR. |
+| **AWS_ACCOUNT_ID**        | ID numérico da conta AWS.<br>Utilizado para montar dinamicamente a URL do registro Docker (**ECR_REGISTRY**).<br>Exemplo: `123456789012.dkr.ecr.us-east-2.amazonaws.com`. |
+| **EC2_HOST_IP**           | Endereço IP público (ou DNS) da instância EC2.<br>Usado pela action `appleboy/ssh-action` para estabelecer a conexão SSH onde o script de deploy é executado. |
+| **EC2_SSH_PRIVATE_KEY**   | Chave privada `.pem` da instância EC2.<br>Permite autenticação SSH como usuário `ec2-user`.<br>**Importante:** deve conter os cabeçalhos corretos:<br>`-----BEGIN RSA PRIVATE KEY-----` / `-----END RSA PRIVATE KEY-----` |
 
-## 7. Qualidade de Código
-- **Testes:** `yarn test`
-- **Linting:** `yarn lint`
+---
 
-## 8. Infraestrutura
+## 4. API & Rotas
+- **Documentação:** Acessar `/docs` (Swagger).
+
+## 5. Limitações e Dívidas Técnicas (O que NÃO foi implementado)
+
+Esta seção documenta decisões arquiteturais tomadas devido a restrições de tempo ou recursos, e que **devem ser priorizadas** por futuras equipes para garantir a segurança e a auditabilidade do sistema em produção.
+
+### 5.1. Infraestrutura de Banco de Dados em Produção
+Atualmente, o banco de dados PostgreSQL roda dentro de um container Docker na mesma instância EC2 que a aplicação (`db-wbd` no `docker-compose.prod.yml`). Embora funcional para *startups* rápidas, esta abordagem é **inadequada para produção a longo prazo** pelos seguintes motivos:
+
+* **Ausência de Rotina de Backup:** Não foi implementado nenhum mecanismo automatizado de *dump* ou backup dos dados. Se o volume do Docker corromper ou a instância EC2 for terminada/excluída acidentalmente, **todos os dados serão perdidos irreversivelmente**.
+* **Ponto Único de Falha:** A aplicação e o banco competem pelos mesmos recursos (CPU/RAM) da mesma máquina virtual.
+* **Recomendação:** Migrar o banco de dados para um serviço gerenciado (como **AWS RDS**) ou, no mínimo, implementar um *CronJob* no servidor que realize o `pg_dump` diário e envie o arquivo para um bucket S3.
+
+### 5.2. Auditoria e Logs de Consulta
+Não foi criada uma estrutura para **Logs de Consulta (Audit Logs)**.
+* **O que falta:** O sistema não possui uma tabela ou mecanismo para registrar *quem* acessou ou modificou determinados registros sensíveis (ex: histórico de qual usuário visualizou a ficha de anamnese de um educando).
+* **Impacto:** Em caso de uso indevido da plataforma ou vazamento de informações, não há rastro digital no banco de dados para auditoria.
