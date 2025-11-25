@@ -11,9 +11,6 @@
 
 ### **Cadastro Completo**
 - Gestão de dados pessoais dos educandos  
-- Informações escolares  
-- Dados de saúde  
-- Histórico de atendimentos
 
 ### **Monitoramento**
 - Registro de frequência  
@@ -21,7 +18,6 @@
 - Observações por área:
   - Social  
   - Pedagógica  
-  - Esportiva
 
 ### **Segurança**
 - Controle de acesso por perfis de usuário:
