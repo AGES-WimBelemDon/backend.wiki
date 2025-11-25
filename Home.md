@@ -280,7 +280,7 @@ Estas variáveis são fundamentais para que o **GitHub Actions** consiga:
 
 ---
 ## 4. Database Schema
-<img width="1000" height="1000" alt="wimbelemdon-diagrama" src="https://github.com/user-attachments/assets/56351a2f-6f33-403b-bf2d-c1ed967554e1" />
+<img width="1000" height="900" alt="wimbelemdon-diagrama" src="https://github.com/user-attachments/assets/56351a2f-6f33-403b-bf2d-c1ed967554e1" />
 
 ## 5. API & Rotas
 - **Documentação:** Acessar `/docs` (Swagger).
