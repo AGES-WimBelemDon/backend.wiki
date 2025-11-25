@@ -279,22 +279,24 @@ Estas variáveis são fundamentais para que o **GitHub Actions** consiga:
 | **EC2_SSH_PRIVATE_KEY**   | Chave privada `.pem` da instância EC2.<br>Permite autenticação SSH como usuário `ec2-user`.<br>**Importante:** deve conter os cabeçalhos corretos:<br>`-----BEGIN RSA PRIVATE KEY-----` / `-----END RSA PRIVATE KEY-----` |
 
 ---
+## 4. Database Schema
+<img width="1783" height="1472" alt="wimbelemdon-diagrama" src="https://github.com/user-attachments/assets/56351a2f-6f33-403b-bf2d-c1ed967554e1" />
 
-## 4. API & Rotas
+## 5. API & Rotas
 - **Documentação:** Acessar `/docs` (Swagger).
 
-## 5. Limitações e Dívidas Técnicas (O que NÃO foi implementado)
+## 6. Limitações e Dívidas Técnicas (O que NÃO foi implementado)
 
 Esta seção documenta decisões arquiteturais tomadas devido a restrições de tempo ou recursos, e que **devem ser priorizadas** por futuras equipes para garantir a segurança e a auditabilidade do sistema em produção.
 
-### 5.1. Infraestrutura de Banco de Dados em Produção
+### 6.1. Infraestrutura de Banco de Dados em Produção
 Atualmente, o banco de dados PostgreSQL roda dentro de um container Docker na mesma instância EC2 que a aplicação (`db-wbd` no `docker-compose.prod.yml`). Embora funcional para *startups* rápidas, esta abordagem é **inadequada para produção a longo prazo** pelos seguintes motivos:
 
 * **Ausência de Rotina de Backup:** Não foi implementado nenhum mecanismo automatizado de *dump* ou backup dos dados. Se o volume do Docker corromper ou a instância EC2 for terminada/excluída acidentalmente, **todos os dados serão perdidos irreversivelmente**.
 * **Ponto Único de Falha:** A aplicação e o banco competem pelos mesmos recursos (CPU/RAM) da mesma máquina virtual.
 * **Recomendação:** Migrar o banco de dados para um serviço gerenciado (como **AWS RDS**) ou, no mínimo, implementar um *CronJob* no servidor que realize o `pg_dump` diário e envie o arquivo para um bucket S3.
 
-### 5.2. Auditoria e Logs de Consulta
+### 6.2. Auditoria e Logs de Consulta
 Não foi criada uma estrutura para **Logs de Consulta (Audit Logs)**.
 * **O que falta:** O sistema não possui uma tabela ou mecanismo para registrar *quem* acessou ou modificou determinados registros sensíveis (ex: histórico de qual usuário visualizou a ficha de anamnese de um educando).
 * **Impacto:** Em caso de uso indevido da plataforma ou vazamento de informações, não há rastro digital no banco de dados para auditoria.
