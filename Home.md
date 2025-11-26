@@ -15,7 +15,6 @@
 
 ### **Monitoramento**
 - Registro de frequência  
-- Atendimentos individuais e coletivos  
 - Observações por área:
   - Social  
   - Pedagógica  
